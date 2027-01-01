@@ -1,137 +1,197 @@
-"""Page 1: Depression Among Undergraduate Students."""
-
-import pandas as pd
-import plotly.express as px
-import streamlit as st
-
-from utils.data_loader import load_mental_health_data, load_performance_data
-from utils.stats_helpers import chi_square_summary, format_p_value
-from utils.ui_theme import (
-    BDI_COLORS,
-    BDI_ORDER,
-    PALETTE,
-    apply_theme,
-    render_data_lineage_notice,
-    render_kpi_row,
-    render_section_header,
-)
-
-st.set_page_config(page_title="Page 1 | Depression Overview", page_icon="📉", layout="wide")
-apply_theme()
-
-df_sci = load_mental_health_data()
-df_perf = load_performance_data()
-
-st.title("Page 1: Depression Among Undergraduate Students")
-st.markdown("**Research Objective:** Analyse prevalence, counts, percentages, and academic-year distribution of `bdi_level`, with `Exam_Score` shown separately as academic context.")
-st.write("Cross-sectional BDI severity is evaluated across Years 1–4 without assuming longitudinal progression.")
-
-render_data_lineage_notice()
-if df_sci.empty or df_perf.empty:
-    st.error("Required datasets are missing. Check `data/` or the repository root.")
-    st.stop()
-
-years_all = sorted(df_sci["academic_year"].dropna().unique().tolist())
-genders_all = sorted(df_sci["gender"].dropna().unique().tolist())
-
-if st.sidebar.button("Reset Filters", key="reset_p1"):
-    for k in ["p1_years", "p1_bdi", "p1_gender"]:
-        st.session_state.pop(k, None)
-    st.rerun()
-
-sel_years = st.sidebar.multiselect("Academic Year", years_all, default=years_all, key="p1_years")
-sel_bdi = st.sidebar.multiselect("Depression Level (bdi_level)", BDI_ORDER, default=BDI_ORDER, key="p1_bdi")
-sel_gender = st.sidebar.multiselect("Gender (SCI)", genders_all, default=genders_all, key="p1_gender")
-
-filtered = df_sci[
-    df_sci["academic_year"].isin(sel_years)
-    & df_sci["bdi_level"].isin(sel_bdi)
-    & df_sci["gender"].isin(sel_gender)
-].copy()
-
-n_filt = len(filtered)
-sev_n = int((filtered["bdi_level"] == "Severe").sum()) if n_filt else 0
-sev_pct = (sev_n / n_filt * 100) if n_filt else 0.0
-modal = str(filtered["bdi_level"].mode().iloc[0]) if n_filt else "N/A"
-
-render_kpi_row(
-    [
-        ("Filtered Cohort (N)", f"{n_filt}", f"of {len(df_sci)} primary records"),
-        ("Severe BDI Share", f"{sev_pct:.1f}%", f"{sev_n} students"),
-        ("Modal BDI Level", modal, "Most frequent category"),
-        ("Exam Score Mean", f"{df_perf['Exam_Score'].mean():.2f}", f"SD={df_perf['Exam_Score'].std():.2f} (context)"),
-    ]
-)
-
-if n_filt == 0:
-    st.warning("No records match the current filter selection.")
-    st.stop()
+import plotly.graph_objects as go
 
 render_section_header(5, "Main Visualisations")
+
+DARK_TEXT = "#1F2937"
+MUTED_TEXT = "#4B5563"
+GRID_COLOR = "#E5E7EB"
+FONT_FAMILY = "Arial, sans-serif"
+
+# Shared light-theme legend (horizontal, above chart, Minimal -> Severe)
+SHARED_LEGEND = dict(
+    title=dict(text="BDI level", font=dict(size=13, color=DARK_TEXT)),
+    orientation="h",
+    yanchor="bottom",
+    y=1.02,
+    xanchor="center",
+    x=0.5,
+    traceorder="normal",
+    font=dict(size=12, color=DARK_TEXT),
+)
+
 c1, c2 = st.columns(2)
 
-dist_df = filtered["bdi_level"].value_counts().reindex(BDI_ORDER, fill_value=0).reset_index()
+# ------------------------------------------------------------------
+# CHART 1: BDI Depression Severity Distribution (Counts & %)
+# ------------------------------------------------------------------
+dist_df = (
+    filtered["bdi_level"]
+    .value_counts()
+    .reindex(BDI_ORDER, fill_value=0)
+    .reset_index()
+)
 dist_df.columns = ["bdi_level", "count"]
 dist_df["pct"] = (dist_df["count"] / n_filt * 100).round(1)
 
 with c1:
-    fig_bar = px.bar(
-        dist_df,
-        x="bdi_level",
-        y="count",
-        color="bdi_level",
-        color_discrete_map=BDI_COLORS,
-        text=dist_df.apply(lambda r: f"{int(r['count'])} ({r['pct']}%)", axis=1),
-        title="BDI Depression Severity Distribution",
-        labels={"bdi_level": "BDI Level", "count": "Students"},
+    fig_bar = go.Figure()
+    for level in BDI_ORDER:
+        row = dist_df[dist_df["bdi_level"] == level].iloc[0]
+        fig_bar.add_trace(
+            go.Bar(
+                name=level,
+                x=[level],
+                y=[row["count"]],
+                marker_color=BDI_COLORS[level],
+                text=[f"{int(row['count'])} ({row['pct']:.1f}%)"],
+                textposition="outside",
+                textfont=dict(size=12, color=DARK_TEXT),
+                cliponaxis=False,
+                hovertemplate=(
+                    f"<b>BDI level:</b> {level}<br>"
+                    "<b>Students:</b> %{y}<br>"
+                    f"<b>Share:</b> {row['pct']:.1f}% (N = {n_filt})<extra></extra>"
+                ),
+            )
+        )
+
+    y_max_c1 = max(dist_df["count"].max() * 1.18, 1)
+    fig_bar.update_layout(
+        title=dict(
+            text=f"BDI Depression Severity Distribution (N = {n_filt})",
+            x=0.0,
+            xanchor="left",
+            font=dict(size=16, color=DARK_TEXT, family=FONT_FAMILY),
+            pad=dict(b=12),
+        ),
+        font=dict(family=FONT_FAMILY, size=12, color=DARK_TEXT),
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+        legend=SHARED_LEGEND,
+        barmode="group",
+        bargap=0.25,
+        margin=dict(t=105, r=20, b=55, l=55),
+        xaxis=dict(
+            title=dict(text="BDI level", font=dict(size=13, color=DARK_TEXT)),
+            categoryorder="array",
+            categoryarray=BDI_ORDER,
+            tickfont=dict(size=12, color=DARK_TEXT),
+            linecolor=GRID_COLOR,
+            showgrid=False,
+        ),
+        yaxis=dict(
+            title=dict(text="Number of Students", font=dict(size=13, color=DARK_TEXT)),
+            range=[0, y_max_c1],
+            rangemode="tozero",
+            tickfont=dict(size=12, color=DARK_TEXT),
+            gridcolor=GRID_COLOR,
+            zerolinecolor=GRID_COLOR,
+        ),
     )
-    fig_bar.update_layout(showlegend=False, plot_bgcolor="white")
     st.plotly_chart(fig_bar, use_container_width=True)
-    st.markdown('<div class="caption-note"><strong>Evidence:</strong> Minimal (165, 33.0%) and Severe (142, 28.4%) lead the unfiltered cohort.</div>', unsafe_allow_html=True)
-
-yr_ct = pd.crosstab(filtered["academic_year"], filtered["bdi_level"]).reindex(columns=BDI_ORDER, fill_value=0)
-yr_long = yr_ct.reset_index().melt(id_vars="academic_year", var_name="bdi_level", value_name="count")
-with c2:
-    fig_stack = px.bar(
-        yr_long,
-        x="academic_year",
-        y="count",
-        color="bdi_level",
-        color_discrete_map=BDI_COLORS,
-        barmode="stack",
-        title="Depression Severity Stacked by Academic Year",
-        labels={"academic_year": "Academic Year", "count": "Students"},
+    st.markdown(
+        f'<div class="caption-note" style="background:#FFFFFF; border:1px solid {GRID_COLOR}; '
+        f'border-left:4px solid #2171B5; color:{DARK_TEXT};">'
+        f"<strong>Sample size:</strong> N = {n_filt}. "
+        "<strong>BDI version &amp; cut-offs:</strong> Not specified in the dataset or code "
+        "(confirm the exact BDI version and numeric score thresholds from your data source before submission)."
+        "</div>",
+        unsafe_allow_html=True,
     )
-    fig_stack.update_layout(plot_bgcolor="white", xaxis=dict(type="category"))
-    st.plotly_chart(fig_stack, use_container_width=True)
-    st.markdown('<div class="caption-note"><strong>Evidence:</strong> Severity is present across Years 1–4 with no statistically significant shift (p = 0.166).</div>', unsafe_allow_html=True)
 
-render_section_header(6, "Supporting Visualisations (Independent Context)")
-s1, s2 = st.columns(2)
-with s1:
-    fig_hist = px.histogram(df_perf, x="Exam_Score", nbins=20, title="Exam Score Distribution", color_discrete_sequence=[PALETTE["primary_blue"]])
-    fig_hist.update_layout(plot_bgcolor="white")
-    st.plotly_chart(fig_hist, use_container_width=True)
-with s2:
-    fig_box = px.box(df_perf, x="Gender", y="Exam_Score", color="Gender", title="Exam Score Spread by Gender", color_discrete_sequence=[PALETTE["subtle_teal"], PALETTE["light_purple"]])
-    fig_box.update_layout(showlegend=False, plot_bgcolor="white")
-    st.plotly_chart(fig_box, use_container_width=True)
-
-render_section_header(7, "Statistical Findings")
-st.dataframe(dist_df, use_container_width=True, hide_index=True)
-chi = chi_square_summary(filtered, "academic_year", "bdi_level")
-if chi["valid"]:
-    st.write(f"Chi-square (`academic_year` × `bdi_level`): χ² = {chi['chi2']:.3f}, df = {chi['dof']}, p = {format_p_value(chi['p_value'])}, Cramér's V = {chi['cramers_v']:.3f}.")
-
-render_section_header(8, "Interpretation & Insights")
-st.write("Depression severity is distributed across all four academic years; supporting exam scores show central clustering around 67.28 without implying paired academic causation.")
-
-render_section_header(9, "Conclusion")
-st.write("Screening and mental health support should remain accessible throughout all undergraduate years.")
-
-st.download_button(
-    "Download Filtered Primary CSV",
-    data=filtered[["gender", "academic_year", "bdi_level", "bdi_level_code"]].to_csv(index=False).encode("utf-8"),
-    file_name="page1_depression_filtered.csv",
-    mime="text/csv",
+# ------------------------------------------------------------------
+# CHART 2: 100% Stacked Bar by Academic Year
+# ------------------------------------------------------------------
+yr_ct = (
+    pd.crosstab(filtered["academic_year"], filtered["bdi_level"])
+    .reindex(columns=BDI_ORDER, fill_value=0)
+    .sort_index()
 )
+yr_totals = yr_ct.sum(axis=1)
+yr_pct = yr_ct.div(yr_totals.replace(0, 1), axis=0) * 100
+year_labels = [f"Year {int(y)}" for y in yr_ct.index]
+
+with c2:
+    fig_stack = go.Figure()
+    for level in BDI_ORDER:
+        pct_vals = yr_pct[level].tolist()
+        cnt_vals = yr_ct[level].tolist()
+        # High-contrast text: dark grey on light blues, white on dark blues
+        seg_text_color = DARK_TEXT if level in ("Minimal", "Mild") else "#FFFFFF"
+        fig_stack.add_trace(
+            go.Bar(
+                name=level,
+                x=year_labels,
+                y=pct_vals,
+                customdata=cnt_vals,
+                marker_color=BDI_COLORS[level],
+                text=[f"{v:.1f}%" if v >= 7.0 else "" for v in pct_vals],
+                textposition="inside",
+                insidetextanchor="middle",
+                textfont=dict(size=11, color=seg_text_color),
+                hovertemplate=(
+                    "<b>%{x}</b><br>"
+                    f"<b>BDI level:</b> {level}<br>"
+                    "<b>Share:</b> %{y:.1f}%<br>"
+                    "<b>Count:</b> %{customdata}<extra></extra>"
+                ),
+            )
+        )
+
+    # Add n = ... above each bar
+    for label, total in zip(year_labels, yr_totals.tolist()):
+        fig_stack.add_annotation(
+            x=label,
+            y=101.5,
+            text=f"n = {int(total)}",
+            showarrow=False,
+            yanchor="bottom",
+            font=dict(size=12, color=DARK_TEXT, family=FONT_FAMILY),
+        )
+
+    fig_stack.update_layout(
+        title=dict(
+            text=f"Depression Severity by Academic Year (100% Stacked, N = {n_filt})",
+            x=0.0,
+            xanchor="left",
+            font=dict(size=16, color=DARK_TEXT, family=FONT_FAMILY),
+            pad=dict(b=12),
+        ),
+        font=dict(family=FONT_FAMILY, size=12, color=DARK_TEXT),
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+        legend=SHARED_LEGEND,
+        barmode="stack",
+        bargap=0.25,
+        margin=dict(t=105, r=20, b=55, l=55),
+        xaxis=dict(
+            title=dict(text="Academic Year", font=dict(size=13, color=DARK_TEXT)),
+            categoryorder="array",
+            categoryarray=year_labels,
+            tickfont=dict(size=12, color=DARK_TEXT),
+            linecolor=GRID_COLOR,
+            showgrid=False,
+        ),
+        yaxis=dict(
+            title=dict(text="Percentage of Students (%)", font=dict(size=13, color=DARK_TEXT)),
+            range=[0, 112],
+            rangemode="tozero",
+            tickvals=[0, 20, 40, 60, 80, 100],
+            ticktext=["0%", "20%", "40%", "60%", "80%", "100%"],
+            tickfont=dict(size=12, color=DARK_TEXT),
+            gridcolor=GRID_COLOR,
+            zerolinecolor=GRID_COLOR,
+        ),
+    )
+    st.plotly_chart(fig_stack, use_container_width=True)
+
+    chi = chi_square_summary(filtered, "academic_year", "bdi_level")
+    if chi["valid"]:
+        st.markdown(
+            f'<div class="caption-note" style="background:#FFFFFF; border:1px solid {GRID_COLOR}; '
+            f'border-left:4px solid #2171B5; color:{DARK_TEXT};">'
+            "No statistically significant association between academic year and severity "
+            f"(chi-square, p = {chi['p_value']:.3f})."
+            "</div>",
+            unsafe_allow_html=True,
+        )
