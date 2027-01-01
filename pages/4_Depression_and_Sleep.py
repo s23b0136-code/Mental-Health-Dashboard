@@ -22,19 +22,18 @@ df_sci = load_mental_health_data()
 df_perf = load_performance_data()
 
 st.title("Page 4: Depression and Sleep Patterns")
-st.markdown(
-    "**Research Objective:** Investigate `sleep_duration` across `bdi_level` categories in the primary "
-    "cohort, with `Sleep_Hours` from `student performance.csv` shown separately as lifestyle context."
-)
-st.write(
-    "Sleep patterns are closely tied to mood regulation. Inspect both the ordinal `sleep_duration` "
-    "index in the mental health cohort and actual reported `Sleep_Hours` in the supporting dataset."
-)
+st.markdown("**Research Objective:** Investigate `sleep_duration` across `bdi_level`, with `Sleep_Hours` presented separately as lifestyle context.")
+st.write("Combines contingency heatmaps and box plots for the primary ordinal sleep index with discrete hour counts from the supporting dataset.")
+
+render_data_lineage_notice()
+if df_sci.empty or df_perf.empty:
+    st.error("Required datasets are missing. Check `data/` or the repository root.")
+    st.stop()
 
 years_all = sorted(df_sci["academic_year"].dropna().unique().tolist())
 genders_all = sorted(df_sci["gender"].dropna().unique().tolist())
 
-if st.sidebar.button("Reset Filters (Page 4)", key="reset_p4"):
+if st.sidebar.button("Reset Filters", key="reset_p4"):
     for k in ["p4_years", "p4_gender", "p4_bdi"]:
         st.session_state.pop(k, None)
     st.rerun()
@@ -49,17 +48,15 @@ filtered = df_sci[
     & df_sci["bdi_level"].isin(sel_bdi)
 ].copy()
 
-render_data_lineage_notice()
-
 rho = spearman_summary(filtered, "bdi_level_code", "sleep_duration")
 chi = chi_square_summary(filtered, "bdi_level", "sleep_duration")
 
 render_kpi_row(
     [
-        ("Filtered Records (n)", f"{len(filtered)}", f"of {len(df_sci)} primary records"),
-        ("Mean Sleep Duration Code", f"{filtered['sleep_duration'].mean():.2f}" if len(filtered) else "N/A", "Scale 0–5"),
-        ("Spearman ρ", f"{rho['rho']:.3f}" if rho["valid"] else "N/A", f"p = {format_p_value(rho['p_value'])}" if rho["valid"] else ""),
-        ("Supporting Sleep Hours", f"{df_perf['Sleep_Hours'].mean():.2f} hrs", f"SD = {df_perf['Sleep_Hours'].std():.2f}"),
+        ("Filtered Cohort (N)", f"{len(filtered)}", f"of {len(df_sci)} primary records"),
+        ("Mean Sleep Code", f"{filtered['sleep_duration'].mean():.2f}" if len(filtered) else "N/A", "Scale 0–5"),
+        ("Spearman ρ", f"{rho['rho']:.3f}" if rho["valid"] else "N/A", f"p={format_p_value(rho['p_value'])}" if rho["valid"] else ""),
+        ("Mean Sleep Hours", f"{df_perf['Sleep_Hours'].mean():.2f} hrs", f"SD={df_perf['Sleep_Hours'].std():.2f} (context)"),
     ]
 )
 
@@ -77,15 +74,11 @@ with c1:
         text_auto=True,
         aspect="auto",
         color_continuous_scale=[[0, "#F8FAFC"], [0.5, PALETTE["subtle_teal"]], [1, PALETTE["deep_blue"]]],
-        title="Heatmap: BDI Severity vs. Sleep Duration Index",
+        title="Heatmap: BDI Level vs. Sleep Duration Index",
         labels={"x": "sleep_duration", "y": "bdi_level", "color": "Count"},
     )
     st.plotly_chart(fig_hm, use_container_width=True)
-    st.markdown(
-        '<div class="caption-note"><strong>Interpretation:</strong> Cross-tabulates student counts across '
-        "ordinal sleep-duration tiers and BDI severity levels.</div>",
-        unsafe_allow_html=True,
-    )
+    st.markdown('<div class="caption-note"><strong>Evidence:</strong> Code 2 is most common overall (161, 32.2%); χ² = 35.691, p = 0.002.</div>', unsafe_allow_html=True)
 
 with c2:
     fig_box = px.box(
@@ -100,44 +93,28 @@ with c2:
     )
     fig_box.update_layout(showlegend=False, plot_bgcolor="white")
     st.plotly_chart(fig_box, use_container_width=True)
-    st.markdown(
-        '<div class="caption-note"><strong>Interpretation:</strong> Shows median, IQR, and spread of '
-        "sleep duration across depression categories.</div>",
-        unsafe_allow_html=True,
-    )
+    st.markdown('<div class="caption-note"><strong>Evidence:</strong> Weak negative rank correlation (ρ = −0.123, p = 0.006).</div>', unsafe_allow_html=True)
 
-render_section_header(6, "Supporting Visualisations (Independent Sleep Hours Context)")
+render_section_header(6, "Supporting Visualisations (Independent Context)")
 sh_df = df_perf["Sleep_Hours"].value_counts().sort_index().reset_index()
 sh_df.columns = ["Sleep_Hours", "count"]
-fig_sh = px.bar(
-    sh_df,
-    x="Sleep_Hours",
-    y="count",
-    title="Reported Sleep Hours Distribution (student performance.csv)",
-    labels={"Sleep_Hours": "Sleep Hours", "count": "Students"},
-    color_discrete_sequence=[PALETTE["light_purple"]],
-)
+fig_sh = px.bar(sh_df, x="Sleep_Hours", y="count", title="Reported Sleep Hours Distribution", labels={"Sleep_Hours": "Sleep Hours", "count": "Students"}, color_discrete_sequence=[PALETTE["light_purple"]])
 fig_sh.update_layout(plot_bgcolor="white")
 st.plotly_chart(fig_sh, use_container_width=True)
 
 render_section_header(7, "Statistical Findings")
 if rho["valid"] and chi["valid"]:
-    st.write(
-        f"Spearman ρ = {rho['rho']:.3f} (p = {format_p_value(rho['p_value'])}); "
-        f"χ² = {chi['chi2']:.3f} (df = {chi['dof']}, p = {format_p_value(chi['p_value'])})."
-    )
+    st.write(f"Spearman ρ = {rho['rho']:.3f} (p = {format_p_value(rho['p_value'])}); χ² = {chi['chi2']:.3f}, df = {chi['dof']}, p = {format_p_value(chi['p_value'])}.")
 
 render_section_header(8, "Interpretation & Insights")
-st.write(
-    "A weak negative correlation (ρ = −0.123 in the full cohort) indicates that sleep duration is only "
-    "one of several factors associated with depression severity."
-)
+st.write("Sleep duration has a modest inverse association with depression severity and should be interpreted alongside psychosocial factors.")
 
 render_section_header(9, "Conclusion")
-st.write(
-    "Sleep hygiene programmes are worthwhile supporting measures, but should be paired with broader "
-    "psychological and academic interventions."
-)
+st.write("Sleep-hygiene education is helpful as a supporting measure rather than a standalone intervention.")
 
-csv_bytes = filtered[["gender", "academic_year", "bdi_level", "sleep_duration"]].to_csv(index=False).encode("utf-8")
-st.download_button("Download Filtered Sleep Data (CSV)", data=csv_bytes, file_name="page4_sleep_filtered.csv", mime="text/csv")
+st.download_button(
+    "Download Filtered Sleep CSV",
+    data=filtered[["gender", "academic_year", "bdi_level", "sleep_duration"]].to_csv(index=False).encode("utf-8"),
+    file_name="page4_sleep_filtered.csv",
+    mime="text/csv",
+)
