@@ -23,19 +23,18 @@ df_sci = load_mental_health_data()
 df_perf = load_performance_data()
 
 st.title("Page 3: Gender Differences in Depression")
-st.markdown(
-    "**Research Objective:** Compare depression severity (`bdi_level`) across `gender` in the primary "
-    "cohort, while presenting `Gender` from `student performance.csv` separately as context."
-)
-st.write(
-    "Because raw counts can be skewed by uneven sample sizes (71.4% Male vs. 28.6% Female in the "
-    "primary dataset), 100% stacked proportions are essential for fair comparison."
-)
+st.markdown("**Research Objective:** Compare `bdi_level` across `gender`, with `Gender` from the performance dataset shown separately as context.")
+st.write("100% stacked bars adjust for uneven subgroup sizes (71.4% Male vs. 28.6% Female).")
+
+render_data_lineage_notice()
+if df_sci.empty or df_perf.empty:
+    st.error("Required datasets are missing. Check `data/` or the repository root.")
+    st.stop()
 
 years_all = sorted(df_sci["academic_year"].dropna().unique().tolist())
 genders_all = sorted(df_sci["gender"].dropna().unique().tolist())
 
-if st.sidebar.button("Reset Filters (Page 3)", key="reset_p3"):
+if st.sidebar.button("Reset Filters", key="reset_p3"):
     for k in ["p3_years", "p3_gender", "p3_bdi"]:
         st.session_state.pop(k, None)
     st.rerun()
@@ -50,26 +49,16 @@ filtered = df_sci[
     & df_sci["bdi_level"].isin(sel_bdi)
 ].copy()
 
-render_data_lineage_notice()
-
 chi = chi_square_summary(filtered, "gender", "bdi_level")
-fem_sev = (
-    (filtered[filtered["gender"] == "Female"]["bdi_level"] == "Severe").mean() * 100
-    if (filtered["gender"] == "Female").any()
-    else 0.0
-)
-male_sev = (
-    (filtered[filtered["gender"] == "Male"]["bdi_level"] == "Severe").mean() * 100
-    if (filtered["gender"] == "Male").any()
-    else 0.0
-)
+fem_sev = (filtered[filtered["gender"] == "Female"]["bdi_level"] == "Severe").mean() * 100 if (filtered["gender"] == "Female").any() else 0.0
+male_sev = (filtered[filtered["gender"] == "Male"]["bdi_level"] == "Severe").mean() * 100 if (filtered["gender"] == "Male").any() else 0.0
 
 render_kpi_row(
     [
-        ("Filtered Records (n)", f"{len(filtered)}", f"of {len(df_sci)} primary records"),
+        ("Filtered Cohort (N)", f"{len(filtered)}", f"of {len(df_sci)} primary records"),
         ("Female Severe BDI", f"{fem_sev:.1f}%", "Within female subgroup"),
         ("Male Severe BDI", f"{male_sev:.1f}%", "Within male subgroup"),
-        ("Chi-Square p-value", format_p_value(chi["p_value"]) if chi["valid"] else "N/A", f"V = {chi['cramers_v']:.3f}" if chi["valid"] else ""),
+        ("Chi-Square p-value", format_p_value(chi["p_value"]) if chi["valid"] else "N/A", f"V={chi['cramers_v']:.3f}" if chi["valid"] else ""),
     ]
 )
 
@@ -94,15 +83,11 @@ with c1:
         color_discrete_map=BDI_COLORS,
         barmode="stack",
         title="100% Stacked Bar: BDI Severity by Gender",
-        labels={"gender": "Gender", "pct": "Percentage (%)", "bdi_level": "BDI Level"},
+        labels={"gender": "Gender", "pct": "Share (%)"},
     )
     fig_100.update_layout(plot_bgcolor="white", yaxis=dict(range=[0, 100]))
     st.plotly_chart(fig_100, use_container_width=True)
-    st.markdown(
-        '<div class="caption-note"><strong>Interpretation:</strong> Normalises for sample imbalance so '
-        "relative severity shares can be compared directly between genders.</div>",
-        unsafe_allow_html=True,
-    )
+    st.markdown('<div class="caption-note"><strong>Evidence:</strong> Normalises for sample imbalance before comparing severity proportions.</div>', unsafe_allow_html=True)
 
 with c2:
     fig_grp = px.bar(
@@ -112,47 +97,33 @@ with c2:
         color="gender",
         barmode="group",
         title="Grouped Bar: Depression Counts by Gender",
-        labels={"bdi_level": "BDI Level", "count": "Students", "gender": "Gender"},
+        labels={"bdi_level": "BDI Level", "count": "Students"},
         color_discrete_sequence=[PALETTE["primary_blue"], PALETTE["light_purple"]],
     )
     fig_grp.update_layout(plot_bgcolor="white")
     st.plotly_chart(fig_grp, use_container_width=True)
-    st.markdown(
-        '<div class="caption-note"><strong>Interpretation:</strong> Shows raw counts, reflecting the '
-        "larger male representation in the primary dataset.</div>",
-        unsafe_allow_html=True,
-    )
+    st.markdown('<div class="caption-note"><strong>Evidence:</strong> Overall gender vs. BDI association is statistically significant (χ² = 9.141, p = 0.027).</div>', unsafe_allow_html=True)
 
-render_section_header(6, "Supporting Visualisations (Independent Gender Context)")
+render_section_header(6, "Supporting Visualisations (Independent Context)")
 perf_gen = df_perf["Gender"].value_counts().reset_index()
 perf_gen.columns = ["Gender", "count"]
-fig_pgen = px.pie(
-    perf_gen,
-    names="Gender",
-    values="count",
-    title="Gender Distribution in student performance.csv (Context Only)",
-    color_discrete_sequence=[PALETTE["subtle_teal"], PALETTE["primary_blue"]],
-)
-st.plotly_chart(fig_pgen, use_container_width=True)
+fig_pie = px.pie(perf_gen, names="Gender", values="count", hole=0.45, title="Gender Balance in Supporting Dataset", color_discrete_sequence=[PALETTE["subtle_teal"], PALETTE["primary_blue"]])
+st.plotly_chart(fig_pie, use_container_width=True)
 
 render_section_header(7, "Statistical Findings")
 st.dataframe(ct_counts.reset_index(), use_container_width=True, hide_index=True)
 if chi["valid"]:
-    st.write(
-        f"Pearson χ² = {chi['chi2']:.3f}, df = {chi['dof']}, p = {format_p_value(chi['p_value'])}, "
-        f"Cramér's V = {chi['cramers_v']:.3f}."
-    )
+    st.write(f"Pearson χ² = {chi['chi2']:.3f}, df = {chi['dof']}, p = {format_p_value(chi['p_value'])}, Cramér's V = {chi['cramers_v']:.3f}.")
 
 render_section_header(8, "Interpretation & Insights")
-st.write(
-    "A statistically significant association exists between gender and BDI severity (p = 0.027 in the "
-    "full cohort), with modest effect size."
-)
+st.write("Gender differences in BDI severity are statistically significant, though modest in effect size.")
 
 render_section_header(9, "Conclusion")
-st.write(
-    "Gender-sensitive outreach is supported, while keeping sample-balance caveats explicit in academic reporting."
-)
+st.write("Maintain gender-aware outreach while reporting sample-size imbalances transparently.")
 
-csv_bytes = filtered[["gender", "academic_year", "bdi_level"]].to_csv(index=False).encode("utf-8")
-st.download_button("Download Filtered Gender Data (CSV)", data=csv_bytes, file_name="page3_gender_filtered.csv", mime="text/csv")
+st.download_button(
+    "Download Filtered Gender CSV",
+    data=filtered[["gender", "academic_year", "bdi_level"]].to_csv(index=False).encode("utf-8"),
+    file_name="page3_gender_filtered.csv",
+    mime="text/csv",
+)
