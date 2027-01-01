@@ -16,11 +16,12 @@ PALETTE = {
 }
 
 BDI_ORDER = ["Minimal", "Mild", "Moderate", "Severe"]
+# Sequential single-hue blue ramp (light -> dark, colour-blind friendly)
 BDI_COLORS = {
-    "Minimal": "#0D9488",
-    "Mild": "#3B82F6",
-    "Moderate": "#8B5CF6",
-    "Severe": "#1E3A8A",
+    "Minimal": "#C6DBEF",   # Light blue
+    "Mild": "#6BAED6",      # Medium-light blue
+    "Moderate": "#2171B5",  # Medium-dark blue
+    "Severe": "#08306B",    # Dark navy blue
 }
 
 UCLA_ORDER = ["Low", "Moderate", "Moderately High", "High"]
