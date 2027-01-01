@@ -2,7 +2,11 @@
 
 import streamlit as st
 
-from utils.data_loader import load_mental_health_data, load_performance_data
+from utils.data_loader import (
+    get_dataset_diagnostics,
+    load_mental_health_data,
+    load_performance_data,
+)
 from utils.ui_theme import apply_theme, render_data_lineage_notice, render_kpi_row
 
 st.set_page_config(
@@ -55,9 +59,19 @@ st.markdown(
 render_data_lineage_notice()
 
 if df_sci.empty or df_perf.empty:
-    st.error(
-        "One or both CSV datasets could not be detected. Ensure both CSV files are committed to "
-        "`data/` or the repository root in GitHub (not Git LFS pointer stubs), then reboot the app."
+    diag = get_dataset_diagnostics()
+    missing = []
+    if df_sci.empty:
+        missing.append("primary mental health dataset (needs `bdi_level`, `ucla_level`, `sleep_duration`)")
+    if df_perf.empty:
+        missing.append("supporting performance dataset (needs `Exam_Score`, `Peer_Influence`, `Sleep_Hours`)")
+
+    st.error("Could not load: " + " and ".join(missing) + ".")
+    st.caption("CSV files detected in deployment environment:")
+    st.code("\n".join(diag["found_csvs"]) if diag["found_csvs"] else "(none)")
+    st.info(
+        "If your files are present above, verify they are real CSVs (not Git LFS pointer stubs), "
+        "then click **Manage app → Clear cache / Reboot app**."
     )
     st.stop()
 
