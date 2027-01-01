@@ -12,7 +12,7 @@ PERF_FILENAME = "student performance.csv"
 
 
 def _resolve_dataset_path(filename: str) -> Path:
-    """Locate CSV inside data/ or project root."""
+    """Locate CSV inside data/ or project root, with case-insensitive fallback."""
     candidates = [
         BASE_DIR / "data" / filename,
         BASE_DIR / filename,
@@ -20,6 +20,21 @@ def _resolve_dataset_path(filename: str) -> Path:
     for path in candidates:
         if path.exists():
             return path
+
+    # Fallback: match by keyword in data/ or project root
+    search_dirs = [BASE_DIR / "data", BASE_DIR]
+    for directory in search_dirs:
+        if not directory.exists():
+            continue
+        for csv_file in directory.glob("*.csv"):
+            name_lower = csv_file.name.lower()
+            if filename == PERF_FILENAME and (
+                "studentperformance" in name_lower or "student performance" in name_lower
+            ):
+                return csv_file
+            if filename == SCI_FILENAME and "group_2_science_visualization" in name_lower:
+                return csv_file
+
     raise FileNotFoundError(f"Could not locate '{filename}' in data/ or project root.")
 
 
