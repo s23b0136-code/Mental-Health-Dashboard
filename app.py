@@ -1,113 +1,96 @@
+"""Main entry point for the Undergraduate Mental Health Analytics Dashboard."""
+
 import streamlit as st
-from utils import apply_theme, load_datasets
+
+from utils.data_loader import load_mental_health_data, load_performance_data
+from utils.ui_theme import apply_theme, render_data_lineage_notice, render_kpi_row
 
 st.set_page_config(
-    page_title="Student Mental Health Dashboard",
-    page_icon="📊",
+    page_title="Mental Health Analytics Dashboard",
+    page_icon="🧠",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-if "presentation_mode" not in st.session_state:
-    st.session_state.presentation_mode = False
+apply_theme()
 
-df_main, df_supp = load_datasets()
+df_sci = load_mental_health_data()
+df_perf = load_performance_data()
 
-
-def overview_page():
-    apply_theme(st.session_state.presentation_mode)
-
-    top_left, top_right = st.columns([5, 1])
-    with top_left:
-        st.title("Student Mental Health & Academic Context Dashboard")
-        st.caption(
-            "Main Dataset: Group 2 Science Visualization (n = 500)  •  "
-            "Supporting Dataset: Student Performance Factors (n = 6,607)"
-        )
-    with top_right:
-        if st.button(
-            "Exit Slides" if st.session_state.presentation_mode else "Presentation Mode",
-            use_container_width=True,
-        ):
-            st.session_state.presentation_mode = not st.session_state.presentation_mode
-            st.rerun()
-
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Main Dataset (n)", f"{len(df_main):,}")
-    k2.metric("Supporting Dataset (n)", f"{len(df_supp):,}")
-    k3.metric("Severe BDI Count", f"{(df_main['bdi_level'] == 'Severe').sum()}")
-    k4.metric("Supporting Avg Exam Score", f"{df_supp['Exam_Score'].mean():.2f}")
-
+# Sidebar branding
+with st.sidebar:
+    st.markdown("## 🧠 Mental Health Analytics")
+    st.caption("Undergraduate Group Project • 4 Research Modules")
+    st.divider()
     st.markdown(
         """
-        <div class="callout-box">
-            <strong>Analytical Design Note:</strong> Because the two datasets do not share a student ID,
-            <code>Group_2_Science_Visualization_Dataset</code> is analyzed directly for cross-tabulations and
-            significance tests, while <code>StudentPerformanceFactors</code> is presented as contextual
-            benchmarks (academic, social, demographic, and lifestyle distributions).
-        </div>
-        """,
-        unsafe_allow_html=True,
+        **Navigation**
+        Use the pages list above (or Streamlit's multipage sidebar) to open:
+        1. Depression Overview
+        2. Depression & Loneliness
+        3. Gender Differences
+        4. Depression & Sleep
+        """
     )
+    st.divider()
+    st.markdown("**Cohort Sizes**")
+    st.write(f"Mental Health Records: **{len(df_sci)}**")
+    st.write(f"Performance Records: **{len(df_perf)}**")
 
-    st.subheader("Problem Statement & Column Mapping")
-    mapping_rows = [
-        {
-            "Problem": "1. Depression Distribution",
-            "Main Columns": "bdi_level, academic_year",
-            "Supporting Column": "Exam_Score",
-            "Visualizations": "Stacked bar, Exam score histogram",
-        },
-        {
-            "Problem": "2. Depression & Loneliness",
-            "Main Columns": "bdi_level, ucla_level",
-            "Supporting Column": "Peer_Influence",
-            "Visualizations": "Heatmap, Peer influence bar chart",
-        },
-        {
-            "Problem": "3. Gender Differences",
-            "Main Columns": "gender, bdi_level",
-            "Supporting Column": "Gender",
-            "Visualizations": "100% stacked bar, Gender count (Bar/Donut)",
-        },
-        {
-            "Problem": "4. Depression & Sleep",
-            "Main Columns": "sleep_duration, bdi_level",
-            "Supporting Column": "Sleep_Hours",
-            "Visualizations": "Heatmap, Sleep hours bar chart",
-        },
+# Hero header
+st.markdown(
+    """
+    <div class="hero-card">
+        <h1 style="margin:0; font-size:1.9rem; color:#0F172A;">
+            Mental Health Analysis Among Undergraduate Students
+        </h1>
+        <p style="margin:0.45rem 0 0 0; color:#475569; font-size:1rem;">
+            University-level interactive analytics platform examining BDI depression severity, academic year
+            patterns, loneliness (UCLA), gender differences, and sleep duration—paired transparently with
+            independent student performance context.
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+render_data_lineage_notice()
+
+severe_pct = (df_sci["bdi_level"] == "Severe").mean() * 100
+female_pct = (df_sci["gender"] == "Female").mean() * 100
+mean_exam = df_perf["Exam_Score"].mean()
+mean_sleep_hrs = df_perf["Sleep_Hours"].mean()
+
+render_kpi_row(
+    [
+        ("Primary Cohort (n)", f"{len(df_sci)}", "Complete BDI, UCLA & sleep records"),
+        ("Severe BDI Share", f"{severe_pct:.1f}%", f"{(df_sci['bdi_level'] == 'Severe').sum()} students"),
+        ("Mean Exam Score", f"{mean_exam:.2f}", "Supporting dataset (independent)"),
+        ("Mean Sleep Hours", f"{mean_sleep_hrs:.2f} hrs", f"Female share (SCI): {female_pct:.1f}%"),
     ]
-    st.dataframe(mapping_rows, use_container_width=True, hide_index=True)
+)
 
-    st.subheader("Quick Jump for Live Q&A")
-    q1, q2, q3, q4 = st.columns(4)
-    if q1.button("Go to Problem 1", use_container_width=True):
-        st.switch_page("pages/p1_depression.py")
-    if q2.button("Go to Problem 2", use_container_width=True):
-        st.switch_page("pages/p2_loneliness.py")
-    if q3.button("Go to Problem 3", use_container_width=True):
-        st.switch_page("pages/p3_gender.py")
-    if q4.button("Go to Problem 4", use_container_width=True):
-        st.switch_page("pages/p4_sleep.py")
-
-
-pages = [
-    st.Page(overview_page, title="Overview", icon="📊", default=True),
-    st.Page("pages/p1_depression.py", title="1. Depression Distribution", icon="📉"),
-    st.Page("pages/p2_loneliness.py", title="2. Depression & Loneliness", icon="🤝"),
-    st.Page("pages/p3_gender.py", title="3. Gender Differences", icon="⚧"),
-    st.Page("pages/p4_sleep.py", title="4. Depression & Sleep", icon="😴"),
-]
-
-nav = st.navigation(pages)
-
-with st.sidebar:
-    st.markdown("### Presenter Controls")
-    toggle_val = st.toggle(
-        "Presentation Mode (Hide Sidebar)",
-        value=st.session_state.presentation_mode,
+st.markdown("### Group Research Modules")
+col1, col2 = st.columns(2)
+with col1:
+    st.info(
+        "**Page 1 — Depression Among Undergraduate Students**\n\n"
+        "Analyses `bdi_level` distribution and differences across `academic_year`, "
+        "with `Exam_Score` shown separately as academic context."
     )
-    if toggle_val != st.session_state.presentation_mode:
-        st.session_state.presentation_mode = toggle_val
-        st.rerun()
-
-nav.run()
+    st.info(
+        "**Page 3 — Gender Differences in Depression**\n\n"
+        "Compares `bdi_level` across `gender` using 100% stacked and grouped charts, "
+        "alongside independent `Gender` context from `student performance.csv`."
+    )
+with col2:
+    st.info(
+        "**Page 2 — Relationship Between Depression and Loneliness**\n\n"
+        "Investigates `bdi_level` vs. `ucla_level` with Spearman and Chi-square tests, "
+        "plus `Peer_Influence` context."
+    )
+    st.info(
+        "**Page 4 — Depression and Sleep Patterns**\n\n"
+        "Examines `sleep_duration` across `bdi_level` categories via heatmaps and box plots, "
+        "plus `Sleep_Hours` context."
+    )
