@@ -25,11 +25,12 @@ with st.sidebar:
     st.markdown(
         """
         **Navigation**
+
         Use the pages list above (or Streamlit's multipage sidebar) to open:
-        1. Depression Overview
-        2. Depression & Loneliness
-        3. Gender Differences
-        4. Depression & Sleep
+        - 1. Depression Overview
+        - 2. Depression & Loneliness
+        - 3. Gender Differences
+        - 4. Depression & Sleep
         """
     )
     st.divider()
@@ -56,7 +57,16 @@ st.markdown(
 
 render_data_lineage_notice()
 
-severe_pct = (df_sci["bdi_level"] == "Severe").mean() * 100
+if df_sci.empty or df_perf.empty:
+    st.error(
+        "One or both CSV datasets could not be loaded. Confirm that both CSV files are committed "
+        "to `data/` or the repository root in GitHub (and not Git LFS pointer stubs), then click "
+        "**Manage app → Reboot app**."
+    )
+    st.stop()
+
+severe_count = int((df_sci["bdi_level"] == "Severe").sum())
+severe_pct = (severe_count / len(df_sci)) * 100
 female_pct = (df_sci["gender"] == "Female").mean() * 100
 mean_exam = df_perf["Exam_Score"].mean()
 mean_sleep_hrs = df_perf["Sleep_Hours"].mean()
@@ -64,7 +74,7 @@ mean_sleep_hrs = df_perf["Sleep_Hours"].mean()
 render_kpi_row(
     [
         ("Primary Cohort (n)", f"{len(df_sci)}", "Complete BDI, UCLA & sleep records"),
-        ("Severe BDI Share", f"{severe_pct:.1f}%", f"{(df_sci['bdi_level'] == 'Severe').sum()} students"),
+        ("Severe BDI Share", f"{severe_pct:.1f}%", f"{severe_count} students"),
         ("Mean Exam Score", f"{mean_exam:.2f}", "Supporting dataset (independent)"),
         ("Mean Sleep Hours", f"{mean_sleep_hrs:.2f} hrs", f"Female share (SCI): {female_pct:.1f}%"),
     ]
