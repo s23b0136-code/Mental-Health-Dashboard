@@ -1,68 +1,73 @@
 from pathlib import Path
 import pandas as pd
 import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
 from scipy.stats import chi2_contingency, spearmanr
 
 BDI = ["Minimal", "Mild", "Moderate", "Severe"]
 UCLA = ["Low", "Moderate", "Moderately High", "High"]
-COL = dict(zip(BDI, ["#BFDBD6", "#6FAFA8", "#2F7B80", "#123F55"]))
+COLORS = dict(zip(BDI, ["#A8DADC", "#57A7B3", "#2A6F97", "#1B3A5C"]))
+ACCENT = "#2A6F97"
 
 @st.cache_data
-def load():
-    return pd.read_csv(Path(__file__).parent / "mental_health.csv")
+def load(column):
+    """Find the CSV that contains this column, whatever the file is called."""
+    for path in Path(__file__).parent.rglob("*.csv"):
+        data = pd.read_csv(path)
+        if column in data.columns:
+            return data
+    st.error(f"No CSV file with a '{column}' column was found next to app.py.")
+    st.stop()
 
-def show(fig, title, note):
-    fig.update_layout(title=title, template="plotly_white", height=430,
-                      margin=dict(t=70, l=10, r=10, b=10), legend_title_text="")
-    st.plotly_chart(fig, width="stretch", theme=None)
-    st.caption(note)
+df, perf = load("bdi_level"), load("Exam_Score")
 
-def row_pct(d, a, b, rows, cols):
-    n = pd.crosstab(d[a], d[b]).reindex(index=rows, columns=cols, fill_value=0)
-    return n, n.div(n.sum(axis=1).replace(0, 1), axis=0) * 100
+def header(title, statement):
+    st.title(title)
+    st.markdown(statement)
 
-def test_text(d, a, b):
+def cards(items):
+    for col, (label, value) in zip(st.columns(len(items)), items):
+        col.metric(label, value, border=True)
+
+def chart(col, title, fig, note, y=None):
+    with col.container(border=True):
+        st.subheader(title)
+        fig.update_layout(height=400, margin=dict(t=30, l=10, r=10, b=10), legend_title_text="")
+        st.plotly_chart(fig, width="stretch")
+        st.caption(note)
+
+def p_text(p):
+    return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
+
+def chi_text(d, a, b):
     t = pd.crosstab(d[a], d[b])
     if min(t.shape) < 2:
-        return "Not enough groups in this selection to run a test."
-    chi, p, dof, exp = chi2_contingency(t)
+        return "Too few groups selected to run a test."
+    chi, p, dof, expected = chi2_contingency(t)
     v = (chi / (t.values.sum() * (min(t.shape) - 1))) ** 0.5
-    word = "Significant" if p < 0.05 else "No significant"
-    ptxt = "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
-    warn = " Some expected counts are below 5, so read with caution." if (exp < 5).any() else ""
-    return f"{word} association: χ²({dof}) = {chi:.2f}, {ptxt}, Cramér’s V = {v:.2f}.{warn}"
+    result = "Significant" if p < 0.05 else "No significant"
+    note = f"{result} association (χ²({dof}) = {chi:.2f}, {p_text(p)}, Cramér’s V = {v:.2f})."
+    return note + (" Some groups are very small, so read with caution." if (expected < 5).any() else "")
 
 def rho_text(d, col):
-    if d["bdi_level_code"].nunique() < 2 or d[col].nunique() < 2:
-        return "Spearman correlation not available."
-    r, p = spearmanr(d["bdi_level_code"], d[col])
-    return f"Spearman ρ = {r:.3f} ({'p < 0.001' if p < 0.001 else f'p = {p:.3f}'})."
+    if d.bdi_level_code.nunique() < 2 or d[col].nunique() < 2:
+        return "Correlation not available for this selection."
+    r, p = spearmanr(d.bdi_level_code, d[col])
+    return f"Spearman ρ = {r:.3f}, {p_text(p)}."
 
+def choose(label, column):
+    options = sorted(df[column].unique())
+    return st.sidebar.multiselect(label, options, options)
 
-def load_perf():
-    return pd.read_csv(Path(__file__).parent / "student_performance.csv")
-
-def sidebar(key, by_gender=True):
-    df = load()
-    yrs = sorted(df.academic_year.unique())
-    years = st.sidebar.multiselect("Academic year", yrs, yrs, key=key + "y")
-    sel = df[df.academic_year.isin(years)]
-    if by_gender:
-        g = st.sidebar.multiselect("Gender", ["Female", "Male"], ["Female", "Male"], key=key + "g")
-        sel = sel[sel.gender.isin(g)]
-    if sel.empty:
-        st.warning("No students match. Select at least one option in each filter.")
+def selection(gender=True):
+    d = df[df.academic_year.isin(choose("Academic year", "academic_year"))]
+    if gender:
+        d = d[d.gender.isin(choose("Gender", "gender"))]
+    if d.empty:
+        st.warning("No students match these filters.")
         st.stop()
-    st.caption(f"Showing {len(sel)} of {len(df)} students. Results show associations, not causes.")
-    return sel
+    return d
 
-def finish(sel, name, conclusion):
-    st.subheader("Conclusion")
-    st.write(conclusion)
-    st.download_button("Download filtered data", sel.to_csv(index=False), name, "text/csv")
-
-def context():
-    st.subheader("Supporting context")
-    st.caption("From student_performance.csv, a separate dataset. Not linked to the students above.")
+def percent(d, a, b, rows, cols):
+    t = pd.crosstab(d[a], d[b]).reindex(index=rows, columns=cols, fill_value=0)
+    return t.div(t.sum(axis=1).replace(0, 1), axis=0) * 100
