@@ -1,34 +1,22 @@
 import pandas as pd
 import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
 from common import *
 
-st.set_page_config(page_title="Depression and Sleep", layout="wide")
+def sleep():
+    header("Depression and sleep patterns", "Is sleep duration associated with depression severity?")
+    d = selection()
+    cards([("Students", len(d)), ("Most common sleep code", int(d.sleep_duration.mode()[0])),
+           ("Mean sleep hours*", f"{perf.Sleep_Hours.mean():.2f}")])
+    a, b = st.columns([3, 2])
+    t = pd.crosstab(d.bdi_level, d.sleep_duration).reindex(index=BDI, fill_value=0)
+    fig = px.imshow(t, text_auto=True, aspect="auto", color_continuous_scale="Teal",
+                    labels=dict(x="sleep_duration code", y="Depression level", color="Students"))
+    fig.update_xaxes(type="category")
+    chart(a, "Students by depression level and sleep code", fig,
+          chi_text(d, "bdi_level", "sleep_duration") + " " + rho_text(d, "sleep_duration"))
+    h = perf.Sleep_Hours.value_counts().sort_index().reset_index()
+    chart(b, "Sleep hours*", px.bar(h, x="Sleep_Hours", y="count", color_discrete_sequence=[ACCENT]),
+          "*Separate dataset. The sleep code on the left is not a number of hours.")
 
-def sleep(d):
-    st.header("Is the sleep duration code related to depression?")
-    st.info("sleep_duration is a code from 0 to 5, not hours. Check your data dictionary "
-            "before saying whether a higher code means more or less sleep.")
-    a, b = st.columns(2)
-    with a:
-        g = d.groupby(["bdi_level", "sleep_duration"]).size().reset_index(name="n")
-        g["pct"] = g["n"] / g.groupby("bdi_level")["n"].transform("sum") * 100
-        f = px.scatter(g, x="sleep_duration", y="bdi_level", size="pct", color="pct",
-                       category_orders={"bdi_level": BDI}, color_continuous_scale="Sunsetdark",
-                       hover_data={"n": True, "pct": ":.1f"},
-                       labels={"sleep_duration": "Sleep code", "bdi_level": "BDI level", "pct": "%"})
-        show(f, "Bubble chart: sleep code within each level", test_text(d, "bdi_level", "sleep_duration"))
-    with b:
-        s = d.groupby("bdi_level")["sleep_duration"].agg(["mean", "sem", "count"]).reindex(BDI)
-        f = go.Figure(go.Scatter(x=BDI, y=s["mean"], mode="markers", marker=dict(size=14, color="#B55A30"),
-                                 error_y=dict(type="data", array=1.96 * s["sem"])))
-        f.update_layout(yaxis_title="Mean sleep code", yaxis_rangemode="tozero")
-        show(f, "Mean sleep code with 95% confidence interval", rho_text(d, "sleep_duration")
-             + " The mean treats the codes as evenly spaced.")
-
-d = sidebar("4", True)
-sleep(d)
-context()
-show(px.histogram(load_perf(), x="Sleep_Hours"), "Reported sleep hours", "Context only.")
-finish(d, "4_depression_and_sleep.csv", "The sleep code has a weak association with depression. Confirm the coding before stating a direction.")
+sleep()
