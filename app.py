@@ -3,7 +3,27 @@
 import streamlit as st
 
 from utils.data_loader import (
-    get_dataset_diagnostics,
+    get_dataset_diagnostics,import streamlit as st
+from common import load, load_perf
+
+st.set_page_config(page_title="Mental Health Analytics Dashboard", layout="wide")
+def home():
+    df, perf = load(), load_perf()
+    st.title("Mental health among undergraduate students")
+    st.write("Depression severity by academic year, loneliness, gender and sleep.")
+    for col, (label, value) in zip(st.columns(4), [
+            ("Students", len(df)),
+            ("Severe depression", f"{(df.bdi_level == 'Severe').mean():.1%}"),
+            ("Female share", f"{(df.gender == 'Female').mean():.1%}"),
+            ("Mean exam score (separate data)", f"{perf.Exam_Score.mean():.2f}")]):
+        col.metric(label, value, border=True)
+    st.write("Choose a research question in the sidebar.")
+
+files = ["1_Depression_Overview", "2_Depression_and_Loneliness",
+         "3_Gender_Differences", "4_Depression_and_Sleep"]
+pages = [st.Page(home, title="Home", default=True)]
+pages += [st.Page(f + ".py", title=f[2:].replace("_", " ")) for f in files]
+st.navigation(pages).run()
     load_mental_health_data,
     load_performance_data,
 )
